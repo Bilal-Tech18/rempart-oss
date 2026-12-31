@@ -35,7 +35,9 @@ type Parsed = Omit<Finding, "id">;
 
 export function parseSemgrep(text: string, root: string): Parsed[] {
   const data = JSON.parse(text) as { results: any[] };
-  return data.results.map((r) => ({
+  // Une valeur qui arrive par plusieurs chemins donne plusieurs fois la même alerte.
+  const seen = new Set<string>();
+  return data.results.filter((r) => { const key = `${r.check_id} ${r.path}:${r.start.line}`; return !seen.has(key) && seen.add(key); }).map((r) => ({
     source: "semgrep", ...nameOf(String(r.check_id), String(r.extra.message ?? "")), severity: severity(r.extra.severity),
     file: rel(root, r.path), line: r.start.line, verdict: "needs_review",
     explanation: r.extra.message, fix: "Voir la recommandation de la règle.",

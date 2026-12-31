@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { CODE, redact } from "./ai.js";
+import { redact } from "./ai.js";
 import { run, secretsOf } from "./scanners.js";
-import { isInterface, rankFiles } from "./select.js";
+import { CODE, isInterface, rankFiles } from "./select.js";
 import type { Finding } from "./types.js";
 
 const MAX_PATCH = 20_000, MAX_OLD = 200_000;

@@ -26,6 +26,19 @@ node dist/src/audit/cli.js ../mon-projet --ai api      # + IA, API Anthropic fac
 
 **Comparaison des droits :** une fois les fichiers relus un par un, l'IA reçoit un résumé de toutes les routes, actions et services, et cherche celles qui contrôlent moins que les autres sur la même ressource. Chaque écart doit citer les deux extraits, puis passe la contre-vérification. Compter 1 à 6 appels par audit ; `--no-rights` la désactive.
 
+**Entrées non filtrées :** en plus des règles publiques de Semgrep, des règles maison cherchent les valeurs reçues qui finissent dans du HTML, du SQL ou la base.
+
+| Où | Ce qui est signalé |
+|---|---|
+| React, Next.js, JavaScript | HTML brut (`dangerouslySetInnerHTML`, `innerHTML`), lien venant d'un profil |
+| Svelte, Blade, EJS, Handlebars, JSP | affichage sans échappement |
+| Express, NestJS, Prisma, TypeORM, Knex, Laravel, JSP | requête SQL construite en y collant une valeur |
+| Express + MongoDB | filtre qui accepte un objet à la place d'un texte |
+| Express, NestJS, Next.js | corps de requête écrit en base sans tri, ou sans schéma |
+| NestJS | DTO sans `ValidationPipe`, ou `ValidationPipe` sans DTO |
+
+Vue, Angular, Django, Flask, FastAPI et Spring sont couverts par les règles publiques. Ces alertes sont à vérifier : une règle voit qu'une valeur est collée, pas toujours d'où elle vient. Une validation faite dans un service injecté n'est pas suivie.
+
 **Ne plus revoir une alerte déjà jugée :**
 
 ```bash
@@ -112,7 +125,7 @@ Les leurres ne donnent accès à rien. Vérifier que leurs chemins n'existent pa
 - **Une IP différente par requête** : les 7 premières attaques passent, et changer de route à chaque fois évite le regroupement. Une charge placée dans le chemin échappe aussi au regroupement.
 - **IDOR** : seule l'énumération d'identifiants est signalée, jamais bloquée, car un catalogue se parcourt de la même façon. Un accès isolé à la donnée d'un autre reste invisible : c'est le rôle de l'audit et des tests.
 - L'état est en mémoire, par processus : pas de partage entre plusieurs instances.
-- La détection par motifs se contourne. Elle complète les requêtes préparées et les contrôles d'accès, sans les remplacer.
+- La détection par motifs se contourne : sur 24 charges SQL et XSS jamais vues pendant sa mise au point, elle en reconnaît 12. Elle peut aussi réagir à du code collé dans un texte (JSX, SQL) : laisser le mode `monitor` sur un site où l'on publie du code, ou utiliser `ignorePaths`. Elle complète les requêtes préparées et les contrôles d'accès, sans les remplacer.
 - L'IA relit chaque fichier avec ses fichiers liés, dans une limite de taille. Une faille répartie plus loin, ou un service injecté en paramètre, peut lui échapper.
 - « Confirmé » signifie que l'IA a cité un chemin d'exploitation dans le code, pas que la faille a été exploitée. Avec `--no-verify`, cela signifie seulement que l'extrait existe.
 

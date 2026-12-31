@@ -193,9 +193,33 @@ test("une charge au milieu ou à la fin d'un long texte est vue", () => {
   const pad = "a".repeat(5_000), long = "a".repeat(80_000);
   expect(findAttack(collectText({ t: `${pad}' OR 1=1--${pad}` }))).toBe("sqli");
   expect(findAttack(collectText({ t: `${long}' OR 1=1--` }))).toBe("sqli");
-  for (const c of ["a", "'", " ", "<script ", "%27", "{{"]) {
+  for (const c of ["a", "'", " ", "<script ", "%27", "{{", "<a on", "<a ", "'onab", "or 1 ", "1", "/*", "/*!", ";", "javascript:", "data:text/html", "<!entity a ", "; cat a", "constructor", "select sleep "]) {
     const started = performance.now();
     findAttack(collectText({ t: c.repeat(65_536 / c.length) }));
     expect(performance.now() - started).toBeLessThan(500);
   }
+});
+
+test("injections courantes : reconnues dans l'URL et dans le corps", () => {
+  const attacks: Record<string, string[]> = {
+    sqli: ["1 OR 1=1", "1) AND 5489=5489 AND (3412=3412", "admin'--", "admin' #", "1/**/UNION/**/SELECT/**/1,2,3", "1 /*!50000UNION*/ SELECT 1,2", "1; DROP TABLE users", "1 AND SLEEP(5)", "1' AND EXTRACTVALUE(1,CONCAT(0x7e,version()))-- -", "1' ORDER BY 10-- -", "'||(SELECT pg_sleep(5))||'", "1' oR/**/1=1-- -"],
+    xss: ["<img src=x onerror=alert`1`>", "<input onfocus=alert(1) autofocus>", "<details open ontoggle=alert(1)>", "\" onmouseover=alert(1) x=\"", "javascript:alert(document.cookie)", "java\tscript:alert(1)", "<iframe srcdoc=\"&lt;script&gt;\">", "<script>alert`1`</script>"],
+    traversal: ["..%252f..%252fetc/hosts"], ssti: ["#{7*7}"], command: ["; id", "&& ls -la", "$(whoami)", "| cat config.json"],
+    xxe: [`<!DOCTYPE x [<!ENTITY e SYSTEM "file:///x">]>`],
+  };
+  for (const [kind, list] of Object.entries(attacks)) for (const a of list) {
+    expect([a, findAttack([`/s?q=${encodeURIComponent(a)}&page=2`])]).toEqual([a, kind]);
+    expect([a, findAttack(collectText({ a: [{ b: a }] }))]).toEqual([a, kind]);
+  }
+  expect(findAttack(["/login?email=a@b.fr&password[$ne]=x"])).toBe("nosql");
+  expect(findAttack(["/login?password%5B%24gt%5D="])).toBe("nosql");
+  expect(findAttack(collectText({ password: { $in: ["a"] } }))).toBe("nosql");
+  expect(findAttack(collectText(JSON.parse(`{"__proto__":{"admin":true}}`)))).toBe("prototype");
+  expect(findAttack(collectText({ "x' OR 1=1--": "1" }))).toBe("sqli");
+});
+
+test("des textes ordinaires ne déclenchent rien", () => {
+  const texts = ["fiche technique; id client", "Tarif : 10 or 12 = ok", "2 and 2 = 4", "JavaScript: un langage (web)", "javascript:void(0)", "Rock 'n' roll", "L'eau ou l'air", "update le site ; delete le reste", "Voir src/**/x et /* note */", "le chat; cat noir", "order by 2", "Tom & Jerry", "Lancer `id` puis `ls`", "| id | nom |\n|----|-----|", "R&D & id unique", "select a colour from the list", "<p class=\"on\">on part = oui</p>", "<a href=\"https://x.fr/?on=1\">lien</a>", "constructor en JS", "{{prenom}}", "l'option --force", "C'est 'cité' -- fin", "Prix : 5$ [promo]"];
+  for (const t of texts) expect([t, findAttack(collectText({ t }))]).toEqual([t, undefined]);
+  for (const url of ["/s?a=1&id", "/s?a=1&id=4&cat=2", "/s?filter[status]=ok&sort=-date", "/s?a=x&ls=1", "/p?online=1&on=2"]) expect([url, findAttack([url])]).toEqual([url, undefined]);
 });

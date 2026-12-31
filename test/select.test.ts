@@ -45,3 +45,17 @@ test("relit deux fois les fichiers qui cumulent le plus de risques, dans la limi
   expect([...mostSensitive([...sources.keys()], sources)]).toEqual(["coffre.ts", "ecrit.ts"]);
   expect([...mostSensitive([...sources.keys()], sources, 1)]).toEqual(["coffre.ts"]);
 });
+
+test("relit les gabarits et les composants qui affichent du HTML brut, pas les autres composants", () => {
+  const files = rank({
+    "Client.tsx": `"use client";\nexport const B = ({ h }) => <p dangerouslySetInnerHTML={{ __html: h }} />;`,
+    "Bio.vue": `<template><p v-html="bio"></p></template>`,
+    "Bio.svelte": `<script>export let bio;</script>\n{@html bio}`,
+    "page.jsp": `<p><%= request.getParameter("n") %></p>`,
+    "Users.java": `@RestController class U { @GetMapping("/u") List u() {} }`,
+    "web.php": `Route::post('/u', fn () => 1);`,
+    "Calme.vue": `<script setup>\nconst r = await fetch("/api"); const role = userId;\n</script>\n<template><p>{{ r }}</p></template>`,
+    "Calme.tsx": `"use client";\nfetch("/api"); const role = userId;`,
+  });
+  expect([...files].sort()).toEqual(["Bio.svelte", "Bio.vue", "Client.tsx", "Users.java", "page.jsp", "web.php"]);
+});

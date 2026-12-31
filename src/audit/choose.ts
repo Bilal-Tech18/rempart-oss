@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { Ask } from "./engines.js";
-import { CODE } from "./ai.js";
-import { isInterface } from "./select.js";
+import { CODE, isInterface } from "./select.js";
 
 /** Part de la limite laissée au choix de l'IA : au plus, et au moins quand les fichiers à indices forts tiennent tous. */
 const SHARE = 30 / 130, LEAST = 0.1;

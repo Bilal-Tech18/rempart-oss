@@ -38,3 +38,220 @@ rules:
           - pattern: "$FIELD: str = \"$VALUE\""
           - metavariable-regex: { metavariable: $FIELD, regex: "(?i).*(secret|private_key|signing_key|encryption_key|master_key).*" }
           - metavariable-regex: { metavariable: $VALUE, regex: ".{4,}" }
+  # Entrées : données venues de l'extérieur qui finissent dans du HTML, du SQL ou la base. Complète p/default, qui ne voit pas ces cas.
+  - id: html-non-assaini
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "Du HTML est inséré sans nettoyage visible. S'il contient une valeur venue d'un utilisateur, elle peut exécuter un script chez les autres visiteurs (XSS). Afficher du texte, ou passer par DOMPurify.sanitize."
+    patterns:
+      - pattern-either:
+          - pattern: "<$TAG ... dangerouslySetInnerHTML={{ __html: $HTML }} ... />"
+          - pattern: $EL.innerHTML = $HTML
+          - pattern: $EL.innerHTML += $HTML
+          - pattern: $EL.outerHTML = $HTML
+          - pattern: $EL.insertAdjacentHTML($WHERE, $HTML)
+          - pattern: document.write($HTML)
+      - metavariable-pattern:
+          metavariable: $HTML
+          patterns:
+            - pattern-not: '"..."'
+            - pattern-not: "`$TEXT`"
+      # Nettoyé sur place, ou JSON-LD : JSON.stringify est l'usage documenté de Next.js.
+      - metavariable-regex: { metavariable: $HTML, regex: "(?is)^(?!.*(sanit|purif|escape|JSON\\.stringify)).*" }
+      - pattern-not-inside: |
+          $HTML = $CLEAN.sanitize(...)
+          ...
+      - pattern-not-inside: |
+          $HTML = sanitizeHtml(...)
+          ...
+      - focus-metavariable: $HTML
+  - id: lien-utilisateur
+    languages: [typescript, javascript]
+    severity: INFO
+    message: "Ce lien vient d'un profil ou d'un contenu saisi par un utilisateur. Une adresse « javascript: » exécute du code au clic avec React 18 et avant. Vérifier que l'adresse commence par https:// ou http://."
+    patterns:
+      - pattern-either:
+          - pattern: "<$TAG ... href={$OWNER.$FIELD} ... />"
+          - pattern: "<$TAG ... href={$ROOT.$OWNER.$FIELD} ... />"
+      - metavariable-regex: { metavariable: $OWNER, regex: "(?i)^(\\w*(user|profile|author|member|client|customer|comment|contact|candidate|company))$" }
+      - metavariable-regex: { metavariable: $FIELD, regex: "(?i)^(\\w*(site|website|url|link|homepage|blog|lien|siteweb))$" }
+      - focus-metavariable: $FIELD
+  - id: sql-concatene
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Cette requête SQL est construite en y collant une valeur. Si elle vient d'un utilisateur, il peut lire ou modifier toute la base (injection SQL). Passer la valeur en paramètre : $1 avec pg, $queryRaw avec Prisma, :nom avec TypeORM."
+    mode: taint
+    # Une migration ou un test ne reçoit rien d'un visiteur.
+    paths: { exclude: ["migrations", "predefinedMigrations", "e2e", "*.test.*", "*.spec.*", "*spec.ts"] }
+    pattern-sources:
+      - patterns:
+          - pattern: $SQL
+          - pattern-either:
+              - pattern: "`...${$X}...`"
+              - pattern: $A + $X
+              - pattern: $A.concat(..., $X, ...)
+          - pattern-not-inside: "$TAGGED`...`"
+          - metavariable-regex: { metavariable: $SQL, regex: "(?is).*\\b(select\\b.+\\bfrom|insert\\s+into|update\\b.+\\bset|delete\\s+from|where|order\\s+by)\\b.*" }
+          # Une constante, un nom de table ou un nombre converti ne porte pas d'injection.
+          - metavariable-regex: { metavariable: $X, regex: "(?s)^(?![A-Z][A-Z0-9_]*$|[A-Z]\\w*(\\.\\w+)+$|(?i:[\\w.]*(table|placeholder|validated|schema|collection|keyspace)\\w*$)|[\\w.]*\\bcol\\(|[\"']|Number\\(|parseInt\\(|parseFloat\\(|\\w*(\\.\\w+)*\\.?(escape|quoteIdent|format)\\w*\\().+" }
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($Q, ...)
+              - pattern: $DB.execute($Q, ...)
+              - pattern: $DB.raw($Q, ...)
+              - pattern: $DB.$queryRawUnsafe($Q, ...)
+              - pattern: $DB.$executeRawUnsafe($Q, ...)
+              - pattern: $DB.unsafe($Q, ...)
+              - pattern: "$DB.query({..., text: $Q, ...}, ...)"
+              - pattern: $DB.whereRaw($Q, ...)
+              - pattern: $DB.orderByRaw($Q, ...)
+          - focus-metavariable: $Q
+  - id: filtre-mongo-non-type
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Une valeur de la requête sert de filtre MongoDB sans être convertie. Un attaquant peut envoyer un objet comme { \"$ne\": null } à la place d'un texte et contourner le filtre. Convertir avec String(), ou valider avec un schéma."
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.body
+      - pattern: $REQ.query
+    pattern-sanitizers:
+      - pattern: String(...)
+      - pattern: Number(...)
+      - pattern: $X.toString()
+      - pattern: "`...`"
+      - pattern: $X + $Y
+      - pattern: $S.parse(...)
+      - pattern: $S.safeParse(...)
+      - pattern: $S.parseAsync(...)
+      - pattern: "{ $eq: ... }"
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex: { metavariable: $F, regex: "(?i).*(sanit|valid|hash|objectid|parseInt).*" }
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$M.$FIND({..., $KEY: $V, ...}, ...)"
+              - pattern: $M.$FIND($V, ...)
+          - metavariable-regex: { metavariable: $FIND, regex: "^(findOne|find|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|countDocuments)$" }
+          # Prisma et TypeORM : le filtre est sous « where », le cas est différent.
+          - pattern-not: "$M.$FIND({..., where: $W, ...}, ...)"
+          - pattern-not: "$M.$FIND({..., collection: $W, ...}, ...)"
+          - pattern-not: "$M.$FIND((...) => $W, ...)"
+          - metavariable-regex: { metavariable: $M, regex: "(?s)^(?!\\[|(?i:prisma|_|\\$)).*" }
+          - focus-metavariable: $V
+  - id: champs-non-filtres
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Tous les champs envoyés par l'utilisateur sont écrits en base sans tri. Il peut ajouter un champ non prévu, comme role ou clientId. Valider avec un schéma (Zod, class-validator) ou recopier seulement les champs permis."
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either: [{ pattern: $REQ.body }, { pattern: await $REQ.json() }]
+          - metavariable-regex: { metavariable: $REQ, regex: "(?i)^([\\w.]*\\.)?(req|request|r|ctx|c|context|event)$" }
+      - patterns:
+          - pattern: Object.fromEntries($FORM)
+          - metavariable-regex: { metavariable: $FORM, regex: "(?i).*(form|data).*" }
+      - patterns:
+          - pattern-inside: "$FN(..., @Body() $B: $T, ...) { ... }"
+          - metavariable-regex: { metavariable: $T, regex: "(?s)^(any|unknown|object|Record\\b.*|Partial\\b.*|\\{.*)$" }
+          - pattern: $B
+    pattern-sanitizers:
+      - pattern: $S.parse(...)
+      - pattern: $S.safeParse(...)
+      - pattern: $S.parseAsync(...)
+      - pattern: $S.safeParseAsync(...)
+      # Un seul champ choisi par le code n'est pas une écriture en bloc.
+      - patterns:
+          - pattern: $B.$FIELD
+          - pattern-not: $B.body
+          - pattern-not: $B.data
+      - patterns:
+          - pattern-either:
+              - pattern: $F(...)
+              - pattern: $O.$F(...)
+          - metavariable-regex: { metavariable: $F, regex: "(?i).*(sanit|valid|pick|parse|schema|plainTo|whitelist|allowed|cast).*" }
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: "$DB.$WRITE({..., data: $V, ...})"
+              - pattern: "$DB.$WRITE({..., data: {..., ...$V, ...}, ...})"
+              - pattern: "$DB.upsert({..., create: $V, ...})"
+              - pattern: "$DB.upsert({..., update: $V, ...})"
+          - metavariable-regex: { metavariable: $WRITE, regex: "^(create|createMany|update|updateMany|upsert)$" }
+          - metavariable-pattern: { metavariable: $V, patterns: [{ pattern-not: "{...}" }] }
+          - focus-metavariable: $V
+      - patterns:
+          - pattern-either:
+              - pattern: $MODEL.create($V)
+              - pattern: "$MODEL.create({..., ...$V, ...})"
+              - pattern: $MODEL.findByIdAndUpdate($ID, $V, ...)
+              - pattern: $MODEL.findOneAndUpdate($ID, $V, ...)
+              - pattern: $MODEL.updateOne($ID, $V, ...)
+              - pattern: $DB.insert($T).values($V)
+              - pattern: $DB.update($T).set($V)
+          - metavariable-pattern: { metavariable: $V, patterns: [{ pattern-not: "{...}" }] }
+          - focus-metavariable: $V
+  - id: sql-concatene-php
+    languages: [php]
+    severity: ERROR
+    message: "Cette requête SQL est construite en y collant une valeur. Si elle vient d'un utilisateur, il peut lire ou modifier toute la base (injection SQL). Passer la valeur en paramètre : DB::select('... = ?', [$valeur])."
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either: [{ pattern: $R->input(...) }, { pattern: $R->query(...) }, { pattern: $R->get(...) }, { pattern: $R->post(...) }]
+          - metavariable-regex: { metavariable: $R, regex: "(?i)^\\$?(\\w+->)?\\w*req\\w*$" }
+      - pattern: request(...)
+      - pattern: $_GET
+      - pattern: $_POST
+      - pattern: $_REQUEST
+      - pattern: $_COOKIE
+      - pattern: $request->$FIELD
+    pattern-sanitizers:
+      - pattern: intval(...)
+      - pattern: (int) $X
+      - pattern: (float) $X
+      - pattern: $P->quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern: DB::$CALL($Q, ...)
+          - metavariable-regex: { metavariable: $CALL, regex: "^(select|selectOne|statement|insert|update|delete|unprepared|raw)$" }
+          - focus-metavariable: $Q
+      - patterns:
+          - pattern: $B->$RAW($Q, ...)
+          - metavariable-regex: { metavariable: $RAW, regex: "^(whereRaw|orWhereRaw|orderByRaw|selectRaw|havingRaw|groupByRaw|fromRaw)$" }
+          - focus-metavariable: $Q
+  - id: html-non-echappe-php
+    languages: [php]
+    severity: ERROR
+    message: "Une valeur de la requête est affichée sans échappement. Elle peut exécuter un script chez le visiteur (XSS). Utiliser htmlspecialchars."
+    mode: taint
+    pattern-sources: [{ pattern: $_GET }, { pattern: $_POST }, { pattern: $_REQUEST }, { pattern: $_COOKIE }]
+    pattern-sanitizers:
+      - patterns:
+          - pattern: $F(...)
+          - metavariable-regex: { metavariable: $F, regex: "^(htmlspecialchars|htmlentities|intval|count|strlen|strip_tags|urlencode|rawurlencode|json_encode|md5|sha1|hash|isset|empty|e|esc_\\w+|filter_\\w+|number_format)$" }
+      - pattern: (int) $X
+      - pattern: (float) $X
+    pattern-sinks:
+      - pattern: echo $X;
+      - pattern: print($X)
+  - id: html-brut-gabarit
+    languages: [regex]
+    severity: WARNING
+    message: "Ce gabarit affiche une valeur sans l'échapper. Si elle vient d'un utilisateur, elle peut exécuter un script chez les autres visiteurs (XSS). Utiliser l'affichage échappé, ou nettoyer le HTML."
+    paths: { include: ["*.blade.php", "*.svelte", "*.ejs", "*.hbs", "*.handlebars"] }
+    pattern-either:
+      - pattern-regex: '\{!!(?![^!\n]{0,300}(?i:sanit|purif|clean|csrf|json_encode|vite|->render|->links|__\(|trans\())[^!\n]{0,300}\$[^!\n]{0,300}!!\}'
+      - pattern-regex: '\{@html\s+(?![^}\n]{0,300}(?i:sanit|purif|escape))[^}\n"''`][^}\n]{0,300}\}'
+      - pattern-regex: '<%-\s*(?!\s*include\b|\s*body\b|[^%\n]{0,300}(?i:sanit|purif|escape|csrf))[^%\n]{1,300}%>'
+      - pattern-regex: '\{\{\{\s*(?!\s*body\b|[^}\n]{0,300}(?i:sanit|purif|escape))[^}\n]{1,300}\}\}\}'
+  - id: entree-brute-jsp
+    languages: [regex]
+    severity: ERROR
+    message: "Cette page JSP utilise un paramètre de la requête sans le protéger. Affiché, il peut exécuter un script (XSS) ; collé dans une requête SQL, il ouvre la base. Utiliser <c:out> ou fn:escapeXml pour afficher, et PreparedStatement pour le SQL."
+    paths: { include: ["*.jsp", "*.jspf", "*.tag"] }
+    pattern-either:
+      - pattern-regex: '<%=(?![^%\n]{0,300}(?i:escape|encode|sanit|parseInt))[^%\n]{0,300}request\.get(?:Parameter|Header|QueryString)\s*\([^%\n]{0,300}%>'
+      - pattern-regex: '(?m)^(?!.*<c:(?:out|if|when|set|forEach)\b).*\$\{\s*(?:param|header|cookie)[.\[][^}\n]{1,200}\}'
+      - pattern-regex: '\b(?:executeQuery|executeUpdate|execute|prepareStatement|createQuery)\s*\(\s*"[^"\n]{0,500}"\s*\+[^;\n]{0,300}'

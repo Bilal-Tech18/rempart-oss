@@ -18,5 +18,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
+      # Les règles maison sont testées avec le vrai Semgrep.
+      - run: pipx install semgrep==1.190.0
       - run: npm run typecheck
       - run: npm test

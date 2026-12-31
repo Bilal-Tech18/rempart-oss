@@ -8,7 +8,7 @@ import { changesSince, onlyChanged, patchesOf, shorten, toReview } from "./diff.
 import { findBreaches } from "./policy.js";
 import { reviewPatches } from "./patch-review.js";
 import { linkedNames, type Linked } from "./linked.js";
-import { idleThrottles, layoutOnlyPages } from "./rules.js";
+import { idleThrottles, layoutOnlyPages, unvalidatedBodies, unvalidatedWrites } from "./rules.js";
 import { compareRights } from "./rights.js";
 import { openSession, resumeDir } from "./session.js";
 import { timelinePage, Trace } from "./trace.js";
@@ -89,7 +89,7 @@ async function main(): Promise<number> {
   let { findings, coverage } = await scan(root, trace);
   findings = dropRootTwins(findings);
   const loaded = await loadSources(root, findings);
-  if (loaded) findings.push(...[...idleThrottles(loaded.sources), ...layoutOnlyPages(loaded.sources)].map((f, i) => ({ id: `T${i + 1}`, ...f })));
+  if (loaded) findings.push(...[...idleThrottles(loaded.sources), ...layoutOnlyPages(loaded.sources), ...unvalidatedBodies(loaded.sources), ...unvalidatedWrites(loaded.sources)].map((f, i) => ({ id: `T${i + 1}`, ...f })));
   const gitleaks = coverage.find((c) => c.name === "gitleaks")?.status === "ok";
   let only: string[] | undefined;
   if (changes) {
