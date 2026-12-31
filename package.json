@@ -1,0 +1,52 @@
+{
+  "name": "rempart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Audit de code, leurres et protection en production contre les attaques menées par IA ou par des humains",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "rempart": "dist/src/audit/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/src/guard/index.d.ts",
+      "default": "./dist/src/guard/index.js"
+    }
+  },
+  "files": [
+    "dist/src",
+    "rules",
+    "skills"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --dir test",
+    "audit:code": "tsx src/audit/cli.ts",
+    "lab": "tsx lab/run.ts",
+    "bench": "tsx bench/run.ts",
+    "bench:compare": "tsx bench/compare.ts",
+    "bench:label": "tsx bench/label.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "express": "^5.3.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

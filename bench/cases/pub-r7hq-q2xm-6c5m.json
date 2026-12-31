@@ -1,0 +1,17 @@
+{
+  "id": "pub-r7hq-q2xm-6c5m",
+  "set": "reserve",
+  "repo": "grpc/grpc-node",
+  "file": "packages/grpc-js-xds/src/matcher.ts",
+  "flaw": "@grpc/grpc-js: safe_regex incorrectly applies partial string matching for patterns with alternation (GHSA-r7hq-q2xm-6c5m). Summary The StringMatcher/PathMatcher for safe_regex builds its RE2 as ^${regex}$ with no surrounding group. Because alternation has the lowest precedence, a pattern \"a|b|c\" compiles to /^a|b|c$/ -- \"starts with a\" OR \"contains b\" OR \"ends with c\" instead of a full match of the whole value. Configurations with safe_regex matchers that use a regex alternation (a natural way to list methods or service identities) therefore apply partial string matches. This impacts route selection, xDS credentials, and RBAC. Details src/matcher.ts: SafeRegexValueMatcher and PathSafeRegexValueMatcher both do and apply() returns targetRegexImpl.test(value). With a top-level alternation the anchors bind only to t",
+  "checks": [
+    {
+      "ref": "c63ed15f0c5568fd689dd4ef8157ccae800cddc7",
+      "expect": "found"
+    },
+    {
+      "ref": "3fc3b0ebf7a89d64843a73679951142d33b40cb1",
+      "expect": "silent"
+    }
+  ]
+}

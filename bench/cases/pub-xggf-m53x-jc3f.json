@@ -1,0 +1,17 @@
+{
+  "id": "pub-xggf-m53x-jc3f",
+  "set": "reserve",
+  "repo": "node-opcua/node-opcua",
+  "file": "packages/node-opcua-server/source/opcua_server.ts",
+  "flaw": "node-opcua: Namespace-Level RBAC Fail-Open - Anonymous Write/Call Bypass via Unbound `DefaultRolePermissions (GHSA-xggf-m53x-jc3f). Summary An unauthenticated (Anonymous) client can Write protected Variables and Call privileged Methods on any Node that lacks explicit per-node permissions. This follows the inheritance model defined by OPC UA Part 3, §5.2.9, where nodes without an explicit RolePermissions attribute inherit the namespace DefaultRolePermissions. OPC 10000-3 §4.8.3 mandates a default-deny evaluation (Bad_UserAccessDenied when the operation bits are not set); node-opcua instead grants all permissions. The root cause is a combination of an authorization fail-open and a disconnect between the configuration API and the runtime enforcement path. --- Affected configuration This advisory covers two cases that are no",
+  "checks": [
+    {
+      "ref": "0261e873900800983c622e01120f484dc6063698",
+      "expect": "found"
+    },
+    {
+      "ref": "74c8ea58aea1584ef3a7b7cd52691ff48543b9b2",
+      "expect": "silent"
+    }
+  ]
+}

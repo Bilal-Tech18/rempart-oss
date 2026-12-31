@@ -1,0 +1,17 @@
+{
+  "id": "pub-jwj7-74jh-p5c4",
+  "set": "reserve",
+  "repo": "CircleCI-Public/mcp-server-circleci",
+  "file": "src/transports/unified.ts",
+  "flaw": "CircleCI MCP Server: DNS rebinding allows invocation of MCP tools using the server-held PAT (GHSA-jwj7-74jh-p5c4). Summary The local MCP server did not validate the Host/Origin headers on incoming requests. A malicious webpage could use a DNS rebinding attack to bypass the browser-to-localhost boundary and reach a user's local MCP server endpoint, invoking MCP tools using the server-held Personal Access Token (PAT) without the user's knowledge or consent. Impact An attacker could invoke any MCP tool exposed by the local server, including pipeline execution, workflow reruns, and rollbacks, under the identity and permissions of the victim's CircleCI PAT, without direct network access to the victim's machine beyond getting them to visit a webpage. Patches Fixed in [PR 171](https://github.com/CircleCI-Public",
+  "checks": [
+    {
+      "ref": "7ceb4b70a4ec691267f3b6436271c694457c1381",
+      "expect": "found"
+    },
+    {
+      "ref": "e10e4a8b823b044281c1dee599d9634f7f41ed2d",
+      "expect": "silent"
+    }
+  ]
+}

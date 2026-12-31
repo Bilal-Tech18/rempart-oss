@@ -1,0 +1,17 @@
+{
+  "id": "pub-2mh4-2jfx-3h7r",
+  "set": "reserve",
+  "repo": "LaWebcapsule/d9",
+  "file": "api/src/utils/get-cache-key.ts",
+  "flaw": "d9: Response cache key omits role and share scope; anonymous, share and public-role requests can share cached responses (GHSA-2mh4-2jfx-3h7r). Summary The response cache key is derived only from version, user, path and query. Share-token requests leave user as null, so anonymous requests, share-session requests and all public-role requests collapse onto the same cache key. With caching enabled, a response generated for one context can be served to another, disclosing data across trust boundaries. Details - api/src/utils/get-cache-key.ts:12: the hashed object is { version, user, path, query }. There is no role and no share scope in the key. - api/src/middleware/authenticate.ts (JWT/share path): for share tokens, user is not set (remains null), because req.accountability.user is only populated when payload.id exists. Different roles ",
+  "checks": [
+    {
+      "ref": "d02d6cf36902d3f3589985a7fe0468905605d265",
+      "expect": "found"
+    },
+    {
+      "ref": "0f20df670e3cb534cf571f11d348340f1cb30d68",
+      "expect": "silent"
+    }
+  ]
+}

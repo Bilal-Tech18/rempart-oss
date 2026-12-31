@@ -1,0 +1,17 @@
+{
+  "id": "pub-vg83-hcp4-5qcc",
+  "set": "reserve",
+  "repo": "apireno/DOMShell",
+  "file": "mcp-server/index.ts",
+  "flaw": "DOMShell: domshell_eval classified as read-tier can execute side-effecting JavaScript without --allow-write (GHSA-vg83-hcp4-5qcc). Summary The domshell_eval MCP tool (and the eval command inside domshell_execute) was classified as read-tier, allowing it to run without the --allow-write server flag. However, eval and the write-tier js command dispatch to the same handler in the extension and call CDP Runtime.evaluate with the raw expression string and no side-effect gate. Any JavaScript expression could therefore mutate DOM, window, or global state through domshell_eval without the operator's --allow-write authorization. The tool description explicitly promised \"(read-only) ... always available in read-only mode\" — the misclassification contradicted the documented contract, not just an implicit one. Impact No new capabil",
+  "checks": [
+    {
+      "ref": "2d63dab07c12aafb2d8790e07e859c0105279f40",
+      "expect": "found"
+    },
+    {
+      "ref": "03c1d7625e220297aff0dde37613d65cfe6f9a36",
+      "expect": "silent"
+    }
+  ]
+}

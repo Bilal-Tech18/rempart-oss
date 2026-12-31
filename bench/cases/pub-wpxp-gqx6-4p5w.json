@@ -1,0 +1,17 @@
+{
+  "id": "pub-wpxp-gqx6-4p5w",
+  "set": "reserve",
+  "repo": "convex/convex-helpers",
+  "file": "packages/convex-helpers/server/rowLevelSecurity.ts",
+  "flaw": "convex-helpers: Default-deny RLS bypass via ID-only database calls (GHSA-wpxp-gqx6-4p5w). Summary When row-level security (RLS) from convex-helpers/server/rowLevelSecurity was configured with { defaultPolicy: \"deny\" }, the default-deny policy was not applied to db.get(id) calls that omit the table name when the document belongs to a table with no entry in the rules object. The wrapped reader returned the document instead of null, and the wrapped writer let db.patch(id, …), db.replace(id, …) and db.delete(id) proceed on that document. Details To check a read, the RLS wrapper needs to know which table a document is in. When db.get is called with only an ID, the wrapper infers the table by testing the ID against each table that has a rule. If the ID belongs to a table with no rule, ",
+  "checks": [
+    {
+      "ref": "1ef5bdf860a10e6e231daa2e192c89b5ecde4de8",
+      "expect": "found"
+    },
+    {
+      "ref": "d036c7e4c643e00b8adf65cf7c5e7b56802667df",
+      "expect": "silent"
+    }
+  ]
+}

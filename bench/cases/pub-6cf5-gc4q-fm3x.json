@@ -1,0 +1,17 @@
+{
+  "id": "pub-6cf5-gc4q-fm3x",
+  "set": "reserve",
+  "repo": "sveltejs/kit",
+  "file": "packages/kit/src/runtime/app/server/remote/query.js",
+  "flaw": "SvelteKit: Private `query.batch` functions could collide, producing unexpected parameter / function combinations (GHSA-6cf5-gc4q-fm3x). Under certain circumstances, private (non-exported) query.batch functions could end up sharing a batch, resulting in the arguments from one function being passed to another. This only affects apps using the experimental remote functions flag and non-exported query.batch functions.",
+  "checks": [
+    {
+      "ref": "2ed61a6aa3ac230b89e3528654c587847d1525a0",
+      "expect": "found"
+    },
+    {
+      "ref": "2c190febe78a15cac21be539ed9e99dc2d414b60",
+      "expect": "silent"
+    }
+  ]
+}

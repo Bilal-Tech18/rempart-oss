@@ -1,0 +1,40 @@
+rules:
+  - id: filtre-acces-ecrase
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: "Un filtre venu de la requête est étalé après le filtre d'accès. S'ils portent la même clé, il le remplace et ouvre les données des autres. Combiner les deux avec AND."
+    metadata: { technology: [prisma] }
+    patterns:
+      - pattern-either:
+          - pattern: "{..., ...$SCOPE(...), ..., ...($C ? { $KEY: { ... } } : {}), ...}"
+          - pattern: "{..., ...$SCOPE(...), ..., ...($C && { $KEY: { ... } }), ...}"
+      - metavariable-regex: { metavariable: $SCOPE, regex: "(?i).*(scope|access|tenant|owner|visible|allowed|restrict).*" }
+      - metavariable-regex: { metavariable: $KEY, regex: "(?i)^(project|client|user|owner|tenant|workspace|organi[sz]ation|account|company|team|member|patient|folder|OR|AND|NOT).*" }
+  - id: secret-par-defaut
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Ce secret a une valeur par défaut écrite dans le code. Si la variable manque en production, tout lecteur du dépôt la connaît. Refuser de démarrer à la place."
+    patterns:
+      - pattern-either:
+          - pattern: process.env.$NAME ?? "$VALUE"
+          - pattern: process.env.$NAME || "$VALUE"
+      - metavariable-regex: { metavariable: $NAME, regex: ".*(SECRET|PRIVATE_KEY|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY).*" }
+      - metavariable-regex: { metavariable: $VALUE, regex: ".{4,}" }
+  - id: secret-par-defaut-python
+    languages: [python]
+    severity: ERROR
+    message: "Ce secret a une valeur par défaut écrite dans le code. Si la variable manque en production, tout lecteur du dépôt la connaît. Refuser de démarrer à la place."
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: os.getenv("$NAME", "$VALUE")
+              - pattern: os.environ.get("$NAME", "$VALUE")
+          - metavariable-regex: { metavariable: $NAME, regex: ".*(SECRET|PRIVATE_KEY|SIGNING_KEY|ENCRYPTION_KEY|MASTER_KEY).*" }
+          - metavariable-regex: { metavariable: $VALUE, regex: ".{4,}" }
+      - patterns:
+          - pattern-inside: |
+              class $C(BaseSettings):
+                ...
+          - pattern: "$FIELD: str = \"$VALUE\""
+          - metavariable-regex: { metavariable: $FIELD, regex: "(?i).*(secret|private_key|signing_key|encryption_key|master_key).*" }
+          - metavariable-regex: { metavariable: $VALUE, regex: ".{4,}" }

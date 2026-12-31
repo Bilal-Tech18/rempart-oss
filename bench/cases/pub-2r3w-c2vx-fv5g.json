@@ -1,0 +1,17 @@
+{
+  "id": "pub-2r3w-c2vx-fv5g",
+  "set": "reserve",
+  "repo": "vatesfr/xen-orchestra",
+  "file": "packages/xo-server/src/xo-mixins/authentication.mjs",
+  "flaw": "Xen Orchestra: Empty-object login token (GHSA-2r3w-c2vx-fv5g). Summary REST cookie parsing turns authenticationToken=j:%7B%7D into {}. REST authentication passes that object to the XO token provider without requiring a string. The token collection treats {} as an unfiltered lookup and returns its first token; the provider authenticates as that token's owner if it is unexpired. The authenticated /rest/v0/users/me/authentication_tokens route then returns reusable login token IDs. Details 1. In packages/xo-server/src/api/session.mjs, function signIn(credentials) has no params schema (unlike the deprecated signInWithToken, which declares token: { type: 'string' }), so credentials.token can be any JSON value. 2. packages/xo-server/src/xo-mixins/authenticatio",
+  "checks": [
+    {
+      "ref": "724402733b2381d93372db0183e21df9d2c457f7",
+      "expect": "found"
+    },
+    {
+      "ref": "50166fe3a49c02069d35ba9046ca4a1f77f4e11d",
+      "expect": "silent"
+    }
+  ]
+}
